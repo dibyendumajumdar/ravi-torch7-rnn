@@ -20,7 +20,10 @@ static int nn_(from_samples_to_structured)(lua_State *L) {
 
   // loads all samples from the table
   long n_samples = lua_objlen(L, samples_index);
-  THTensor *tensors[n_samples];
+  // The two arrays are Lua userdata (and not variable length arrays, which the Microsoft compiler
+  // does not have); they stay on the Lua stack and are freed by the garbage collector.
+  THTensor **tensors = (THTensor **)lua_newuserdata(L, sizeof(THTensor *) * (n_samples > 0 ? n_samples : 1));
+  Sample *samples_info = (Sample *)lua_newuserdata(L, sizeof(Sample) * (n_samples > 0 ? n_samples : 1));
   lua_pushnil(L);
   while (lua_next(L, samples_index) != 0) {
     long index = lua_tointeger(L, -2);
@@ -31,7 +34,6 @@ static int nn_(from_samples_to_structured)(lua_State *L) {
 
   // processes the samples to get some meta-info that will be used to determine the positioning in
   // the dense tensor created in the output
-  Sample samples_info[n_samples];
   THTensor* step = THTensor_(new)(); // a tensor that contains first step of first tensor
   THTensor* _step = THTensor_(new)(); // contains first step of other tensors (sizes much match)
   for (long i = 0; i < n_samples; i++) {

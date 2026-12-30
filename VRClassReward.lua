@@ -75,8 +75,10 @@ function VRClassReward:updateGradInput(inputTable, target)
    self.gradInput[1] = self:fromBatch(self.gradInput[1], 1)
    
    -- learn the baseline reward
-   self.criterion:forward(baseline, self.reward)
-   self.gradInput[2] = self.criterion:backward(baseline, self.reward)
+   -- the criterion needs a target of the same shape as the baseline (batchSize x 1)
+   local reward = self.reward:viewAs(baseline)
+   self.criterion:forward(baseline, reward)
+   self.gradInput[2] = self.criterion:backward(baseline, reward)
    self.gradInput[2] = self:fromBatch(self.gradInput[2], 1)
    return self.gradInput
 end

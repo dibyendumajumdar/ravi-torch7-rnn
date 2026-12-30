@@ -5201,7 +5201,7 @@ function rnntest.VRClassReward()
    local reward = torch.eq(idx:select(2,1):int(), target):float()
    local err2 = -reward:mean()
    mytester:assert(err == err2, "VRClassReward forward err")
-   local gradInput2 = nn.MSECriterion():float():backward(input[2], reward)
+   local gradInput2 = nn.MSECriterion():float():backward(input[2], reward:viewAs(input[2]))
    mytester:assertTensorEq(gradInput[2], gradInput2, 0.000001, "VRClassReward backward baseline err")
    mytester:assert(math.abs(gradInput[1]:sum()) < 0.000001, "VRClassReward backward class err")
 
@@ -5233,7 +5233,7 @@ function rnntest.BinaryClassReward()
    local reward = torch.eq(idx:long(), target):double()
    local err2 = -reward:mean()
    mytester:assert(err == err2, "BinaryClassReward forward err")
-   local gradInput2 = nn.MSECriterion():backward(input[2], reward)
+   local gradInput2 = nn.MSECriterion():backward(input[2], reward:viewAs(input[2]))
    mytester:assertTensorEq(gradInput[2], gradInput2, 0.000001, "BinaryClassReward backward baseline err")
    mytester:assertTensorEq(gradInput[1], torch.zeros(input[1]:size()), 0.000001, "BinaryClassReward backward class err")
 
@@ -5255,6 +5255,8 @@ end
 function rnntest.SpatialGlimpse()
    if not pcall(function() require "image" end) then return end -- needs the image package
    if not pcall(function() require "nnx" end) then return end -- needs the nnx package
+   -- Variables are declared once and then assigned again, as Ravi allows fewer local
+   -- variables in a function than this test had.
    local batchSize = 1
    local inputSize = {2,8,8}
    local glimpseSize = 4
@@ -5273,68 +5275,68 @@ function rnntest.SpatialGlimpse()
    local input2 = torch.Tensor(unpack(inputSize))
    input2:range(1,input2:nElement())
    input2:resize(unpack(inputSize))
-   local sg = nn.SpatialGlimpse(glimpseSize)
+   sg = nn.SpatialGlimpse(glimpseSize)
    local location2 = torch.Tensor(2):fill(0) -- center patch
-   local output2 = sg:forward{input2,location2}
+   output2 = sg:forward{input2,location2}
    mytester:assertTensorEq(output2, output[1], 0.00001, "SpatialGlimpse online output depth=1 err")
 
-   local glimpseSize = 5
-   local sg = nn.SpatialGlimpse(glimpseSize)
-   local location = torch.Tensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 3, inputSize[1], glimpseSize, glimpseSize)
-   local output2 = input:narrow(3,2,glimpseSize):narrow(4,2,glimpseSize)
+   glimpseSize = 5
+   sg = nn.SpatialGlimpse(glimpseSize)
+   location = torch.Tensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 3, inputSize[1], glimpseSize, glimpseSize)
+   output2 = input:narrow(3,2,glimpseSize):narrow(4,2,glimpseSize)
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpse center 5 output depth=1 err")
 
-   local glimpseSize = 4
-   local sg = nn.SpatialGlimpse(glimpseSize)
-   local location = torch.Tensor(batchSize, 2):fill(-1) -- top left corner patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 3, inputSize[1], glimpseSize, glimpseSize)
+   glimpseSize = 4
+   sg = nn.SpatialGlimpse(glimpseSize)
+   location = torch.Tensor(batchSize, 2):fill(-1) -- top left corner patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 3, inputSize[1], glimpseSize, glimpseSize)
    local padSize = math.floor((glimpseSize-1)/2)
    local pad = torch.Tensor(batchSize, inputSize[1], inputSize[2]+padSize*2, inputSize[3]+padSize*2):zero()
    pad:narrow(3, padSize + 1, inputSize[2]):narrow(4, padSize + 1, inputSize[3]):copy(input)
-   local output2 = pad:narrow(3,1,glimpseSize):narrow(4,1,glimpseSize)
+   output2 = pad:narrow(3,1,glimpseSize):narrow(4,1,glimpseSize)
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpse top-left 4 output depth=1 err")
 
-   local glimpseSize = 5
-   local sg = nn.SpatialGlimpse(glimpseSize)
-   local location = torch.Tensor(batchSize, 2):fill(-1) -- top left corner patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 3, inputSize[1], glimpseSize, glimpseSize)
-   local pad = torch.Tensor(batchSize, inputSize[1], inputSize[2]+glimpseSize, inputSize[3]+glimpseSize):zero()
+   glimpseSize = 5
+   sg = nn.SpatialGlimpse(glimpseSize)
+   location = torch.Tensor(batchSize, 2):fill(-1) -- top left corner patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 3, inputSize[1], glimpseSize, glimpseSize)
+   pad = torch.Tensor(batchSize, inputSize[1], inputSize[2]+glimpseSize, inputSize[3]+glimpseSize):zero()
    pad:narrow(3, (glimpseSize-1)/2 + 1, inputSize[2]):narrow(4, (glimpseSize-1)/2 + 1, inputSize[3]):copy(input)
-   local output2 = pad:narrow(3,1,glimpseSize):narrow(4,1,glimpseSize)
+   output2 = pad:narrow(3,1,glimpseSize):narrow(4,1,glimpseSize)
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpse top-left 5 output depth=1 err")
 
-   local glimpseSize = 4
-   local sg = nn.SpatialGlimpse(glimpseSize)
-   local location = torch.Tensor(batchSize, 2):fill(1) -- bottom-right corner patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 3, inputSize[1], glimpseSize, glimpseSize)
-   local pad = torch.Tensor(batchSize, inputSize[1], inputSize[2]+glimpseSize, inputSize[3]+glimpseSize):zero()
+   glimpseSize = 4
+   sg = nn.SpatialGlimpse(glimpseSize)
+   location = torch.Tensor(batchSize, 2):fill(1) -- bottom-right corner patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 3, inputSize[1], glimpseSize, glimpseSize)
+   pad = torch.Tensor(batchSize, inputSize[1], inputSize[2]+glimpseSize, inputSize[3]+glimpseSize):zero()
    pad:narrow(3, math.floor((glimpseSize-1)/2 + 1), inputSize[2]):narrow(4, math.floor((glimpseSize-1)/2 + 1), inputSize[3]):copy(input)
-   local output2 = pad:narrow(3,inputSize[2]-1,glimpseSize):narrow(4,inputSize[3]-1,glimpseSize)
+   output2 = pad:narrow(3,inputSize[2]-1,glimpseSize):narrow(4,inputSize[3]-1,glimpseSize)
    --print('bottom-right', output2, output_:select(2, 1))
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpse bottom-right 4 output depth=1 err")
 
-   local glimpseSize = 5
-   local sg = nn.SpatialGlimpse(glimpseSize)
-   local location = torch.Tensor(batchSize, 2):fill(1) -- bottom-right corner patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 3, inputSize[1], glimpseSize, glimpseSize)
-   local pad = torch.Tensor(batchSize, inputSize[1], inputSize[2]+glimpseSize, inputSize[3]+glimpseSize):zero()
+   glimpseSize = 5
+   sg = nn.SpatialGlimpse(glimpseSize)
+   location = torch.Tensor(batchSize, 2):fill(1) -- bottom-right corner patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 3, inputSize[1], glimpseSize, glimpseSize)
+   pad = torch.Tensor(batchSize, inputSize[1], inputSize[2]+glimpseSize, inputSize[3]+glimpseSize):zero()
    pad:narrow(3, (glimpseSize-1)/2, inputSize[2]):narrow(4, (glimpseSize-1)/2, inputSize[3]):copy(input)
-   local output2 = pad:narrow(3,inputSize[2]-1,glimpseSize):narrow(4,inputSize[3]-1,glimpseSize)
+   output2 = pad:narrow(3,inputSize[2]-1,glimpseSize):narrow(4,inputSize[3]-1,glimpseSize)
    --print('bottom-right', output2, output_:select(2, 1))
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpse bottom-right 5 output depth=1 err")
 
-   local glimpseSize = 4
-   local sg = nn.SpatialGlimpse(glimpseSize, 1)
-   local location = torch.Tensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 1, inputSize[1], glimpseSize, glimpseSize)
-   local output2 = input:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize)
+   glimpseSize = 4
+   sg = nn.SpatialGlimpse(glimpseSize, 1)
+   location = torch.Tensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 1, inputSize[1], glimpseSize, glimpseSize)
+   output2 = input:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize)
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpse center 4 output depth=1 err")
    local gradInput = sg:backward({input,location}, output)
    local gradInput2 = input:clone():zero()
@@ -5342,107 +5344,107 @@ function rnntest.SpatialGlimpse()
    mytester:assertTensorEq(gradInput[1], gradInput2, 0.000001, "SpatialGlimpse backward 4 depth 1 error")
 
    -- test with spatial resampling
-   local sg = nn.SpatialGlimpse(glimpseSize, 2)
+   sg = nn.SpatialGlimpse(glimpseSize, 2)
    sg.module = nn.SpatialReSampling{owidth=glimpseSize,oheight=glimpseSize}
-   local location = torch.Tensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 2, inputSize[1], glimpseSize, glimpseSize)
-   local output2 = input:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize)
+   location = torch.Tensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 2, inputSize[1], glimpseSize, glimpseSize)
+   output2 = input:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize)
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpse center 4 output depth=1 err")
    local gradOutput = output:clone()
    gradOutput:view(batchSize, 2, 2, glimpseSize, glimpseSize):select(2,1):fill(0) -- ignore first scale of glimpse
-   local gradInput = sg:backward({input,location}, gradOutput)
+   gradInput = sg:backward({input,location}, gradOutput)
    local srs = nn.SpatialReSampling{oheight=glimpseSize*2,owidth=glimpseSize*2}
-   local gradInput2 = srs:updateGradInput(gradInput[1], output_:select(2,2))
+   gradInput2 = srs:updateGradInput(gradInput[1], output_:select(2,2))
    mytester:assertTensorEq(gradInput[1], gradInput2, 0.000001, "SpatialGlimpse backward 4 depth 2 error")
 
-   local sg = nn.SpatialGlimpse(glimpseSize, 2)
+   sg = nn.SpatialGlimpse(glimpseSize, 2)
    sg.module = nn.SpatialReSampling{owidth=glimpseSize,oheight=glimpseSize}
-   local location = torch.Tensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 2, inputSize[1], glimpseSize, glimpseSize)
-   local output2 = input:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize)
+   location = torch.Tensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 2, inputSize[1], glimpseSize, glimpseSize)
+   output2 = input:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize)
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpse center 4 output depth=1 err")
-   local gradOutput = output:clone()
-   local gradInput = sg:backward({input,location}, gradOutput)
-   local gradInput2 = input:clone():zero()
+   gradOutput = output:clone()
+   gradInput = sg:backward({input,location}, gradOutput)
+   gradInput2 = input:clone():zero()
    gradInput2:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize):copy(output_:select(2,1))
    gradInput2:add(srs:updateGradInput(gradInput[1], output_:select(2,2)))
    mytester:assertTensorEq(gradInput[1], gradInput2, 0.000001, "SpatialGlimpse backward 4 depth 2 full error")
 
-   local sg = nn.SpatialGlimpse(glimpseSize, 2)
+   sg = nn.SpatialGlimpse(glimpseSize, 2)
    sg.module = nn.SpatialReSampling{owidth=glimpseSize,oheight=glimpseSize}
-   local output2 = sg:forward{input[1], location[1]}
-   local gradInput2 = sg:backward({input[1], location[1]}, gradOutput[1])
+   output2 = sg:forward{input[1], location[1]}
+   gradInput2 = sg:backward({input[1], location[1]}, gradOutput[1])
    mytester:assertTensorEq(gradInput[1][1], gradInput2[1], 0.000001, "SpatialGlimpse backward online img err")
    mytester:assertTensorEq(gradInput[2][1], gradInput2[2], 0.000001, "SpatialGlimpse backward online loc err")
 
    -- test with spatial avg pool
-   local sg = nn.SpatialGlimpse(glimpseSize, 2)
-   local location = torch.Tensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 2, inputSize[1], glimpseSize, glimpseSize)
-   local output2 = input:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize)
+   sg = nn.SpatialGlimpse(glimpseSize, 2)
+   location = torch.Tensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 2, inputSize[1], glimpseSize, glimpseSize)
+   output2 = input:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize)
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpse avgpool center 4 output depth=1 err")
-   local gradOutput = output:clone()
+   gradOutput = output:clone()
    gradOutput:view(batchSize, 2, 2, glimpseSize, glimpseSize):select(2,1):fill(0) -- ignore first scale of glimpse
-   local gradInput = sg:backward({input,location}, gradOutput)
-   local srs = nn.SpatialAveragePooling(2,2,2,2)
-   local gradInput2 = srs:updateGradInput(gradInput[1], output_:select(2,2))
+   gradInput = sg:backward({input,location}, gradOutput)
+   srs = nn.SpatialAveragePooling(2,2,2,2)
+   gradInput2 = srs:updateGradInput(gradInput[1], output_:select(2,2))
    mytester:assertTensorEq(gradInput[1], gradInput2, 0.000001, "SpatialGlimpse avgpool backward 4 depth 2 error")
 
-   local sg = nn.SpatialGlimpse(glimpseSize, 2)
-   local location = torch.Tensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 2, inputSize[1], glimpseSize, glimpseSize)
-   local output2 = input:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize)
+   sg = nn.SpatialGlimpse(glimpseSize, 2)
+   location = torch.Tensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 2, inputSize[1], glimpseSize, glimpseSize)
+   output2 = input:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize)
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpse avgpool center 4 output depth=1 err")
-   local gradOutput = output:clone()
-   local gradInput = sg:backward({input,location}, gradOutput)
-   local gradInput2 = input:clone():zero()
+   gradOutput = output:clone()
+   gradInput = sg:backward({input,location}, gradOutput)
+   gradInput2 = input:clone():zero()
    gradInput2:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize):copy(output_:select(2,1))
    gradInput2:add(srs:updateGradInput(gradInput[1], output_:select(2,2)))
    mytester:assertTensorEq(gradInput[1], gradInput2, 0.000001, "SpatialGlimpse avgpool backward 4 depth 2 full error")
 
-   local sg = nn.SpatialGlimpse(glimpseSize, 2)
-   local output2 = sg:forward{input[1], location[1]}
-   local gradInput2 = sg:backward({input[1], location[1]}, gradOutput[1])
+   sg = nn.SpatialGlimpse(glimpseSize, 2)
+   output2 = sg:forward{input[1], location[1]}
+   gradInput2 = sg:backward({input[1], location[1]}, gradOutput[1])
    mytester:assertTensorEq(gradInput[1][1], gradInput2[1], 0.000001, "SpatialGlimpse avgpool backward online img err")
    mytester:assertTensorEq(gradInput[2][1], gradInput2[2], 0.000001, "SpatialGlimpse avgpool backward online loc err")
 
    -- test avg pool with cuda
    if not pcall(function() require "cunn" end) then return end -- needs the cunn package
-   local input = input:cuda()
+   input = input:cuda()
 
-   local sg = nn.SpatialGlimpse(glimpseSize, 2):cuda()
-   local location = torch.CudaTensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 2, inputSize[1], glimpseSize, glimpseSize)
-   local output2 = input:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize)
+   sg = nn.SpatialGlimpse(glimpseSize, 2):cuda()
+   location = torch.CudaTensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 2, inputSize[1], glimpseSize, glimpseSize)
+   output2 = input:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize)
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpse avgpool center 4 output depth=1 err")
-   local gradOutput = output:clone()
+   gradOutput = output:clone()
    gradOutput:view(batchSize, 2, 2, glimpseSize, glimpseSize):select(2,1):fill(0) -- ignore first scale of glimpse
-   local gradInput = sg:backward({input,location}, gradOutput)
-   local srs = nn.SpatialAveragePooling(2,2,2,2):cuda()
-   local gradInput2 = srs:updateGradInput(gradInput[1], output_:select(2,2))
+   gradInput = sg:backward({input,location}, gradOutput)
+   srs = nn.SpatialAveragePooling(2,2,2,2):cuda()
+   gradInput2 = srs:updateGradInput(gradInput[1], output_:select(2,2))
    mytester:assertTensorEq(gradInput[1], gradInput2, 0.000001, "SpatialGlimpse avgpool backward 4 depth 2 error")
 
-   local sg = nn.SpatialGlimpse(glimpseSize, 2):cuda()
-   local location = torch.CudaTensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 2, inputSize[1], glimpseSize, glimpseSize)
-   local output2 = input:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize)
+   sg = nn.SpatialGlimpse(glimpseSize, 2):cuda()
+   location = torch.CudaTensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 2, inputSize[1], glimpseSize, glimpseSize)
+   output2 = input:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize)
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpse avgpool center 4 output depth=1 err")
-   local gradOutput = output:clone()
-   local gradInput = sg:backward({input,location}, gradOutput)
-   local gradInput2 = input:clone():zero()
+   gradOutput = output:clone()
+   gradInput = sg:backward({input,location}, gradOutput)
+   gradInput2 = input:clone():zero()
    gradInput2:narrow(3,3,glimpseSize):narrow(4,3,glimpseSize):copy(output_:select(2,1))
    gradInput2:add(srs:updateGradInput(gradInput[1], output_:select(2,2)))
    mytester:assertTensorEq(gradInput[1], gradInput2, 0.000001, "SpatialGlimpse avgpool backward 4 depth 2 full error")
 
-   local sg = nn.SpatialGlimpse(glimpseSize, 2):cuda()
-   local output2 = sg:forward{input[1], location[1]}
-   local gradInput2 = sg:backward({input[1], location[1]}, gradOutput[1])
+   sg = nn.SpatialGlimpse(glimpseSize, 2):cuda()
+   output2 = sg:forward{input[1], location[1]}
+   gradInput2 = sg:backward({input[1], location[1]}, gradOutput[1])
    mytester:assertTensorEq(gradInput[1][1], gradInput2[1], 0.000001, "SpatialGlimpse avgpool backward online img err")
    mytester:assertTensorEq(gradInput[2][1], gradInput2[2], 0.000001, "SpatialGlimpse avgpool backward online loc err")
 
@@ -5648,6 +5650,8 @@ end
 
 -- test rectangle-shaped glimpse sampling
 function rnntest.SpatialGlimpseRect()
+   -- Variables are declared once and then assigned again, as Ravi allows fewer local
+   -- variables in a function than this test had.
    if not pcall(function() require "image" end) then return end -- needs the image package
    if not pcall(function() require "nnx" end) then return end -- needs the nnx package
    local batchSize = 1
@@ -5671,83 +5675,83 @@ function rnntest.SpatialGlimpseRect()
    local input2 = torch.Tensor(unpack(inputSize))
    input2:range(1,input2:nElement())
    input2:resize(unpack(inputSize))
-   local sg = nn.SpatialGlimpse(glimpseSize)
+   sg = nn.SpatialGlimpse(glimpseSize)
    local location2 = torch.Tensor(2):fill(0) -- center patch
-   local output2 = sg:forward{input2,location2}
+   output2 = sg:forward{input2,location2}
    mytester:assertTensorEq(output2, output[1], 0.00001, "SpatialGlimpseRect online output depth=1 err")
 
-   local glimpseSize = {5,3}
-   local sg = nn.SpatialGlimpse(glimpseSize)
-   local location = torch.Tensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 3, inputSize[1], glimpseSize[1], glimpseSize[2])
-   local y0 = math.floor((input:size(3)-glimpseSize[1])/2) + 1
-   local x0 = math.floor((input:size(4)-glimpseSize[2])/2) + 1
-   local output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
+   glimpseSize = {5,3}
+   sg = nn.SpatialGlimpse(glimpseSize)
+   location = torch.Tensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 3, inputSize[1], glimpseSize[1], glimpseSize[2])
+   y0 = math.floor((input:size(3)-glimpseSize[1])/2) + 1
+   x0 = math.floor((input:size(4)-glimpseSize[2])/2) + 1
+   output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpseRect center 5 output depth=1 err")
 
-   local glimpseSize = {4,3}
-   local sg = nn.SpatialGlimpse(glimpseSize)
-   local location = torch.Tensor(batchSize, 2):fill(-1) -- top left corner patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 3, inputSize[1], glimpseSize[1], glimpseSize[2])
+   glimpseSize = {4,3}
+   sg = nn.SpatialGlimpse(glimpseSize)
+   location = torch.Tensor(batchSize, 2):fill(-1) -- top left corner patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 3, inputSize[1], glimpseSize[1], glimpseSize[2])
    local padSize = {math.floor((glimpseSize[1]-1)/2), math.floor((glimpseSize[2]-1)/2)}
    local pad = torch.Tensor(batchSize, inputSize[1], inputSize[2]+padSize[1]*2, inputSize[3]+padSize[2]*2):zero()
    pad:narrow(3, padSize[1] + 1, inputSize[2]):narrow(4, padSize[2] + 1, inputSize[3]):copy(input)
-   local output2 = pad:narrow(3,1,glimpseSize[1]):narrow(4,1,glimpseSize[2])
+   output2 = pad:narrow(3,1,glimpseSize[1]):narrow(4,1,glimpseSize[2])
    --print('top-left', output2, output_:select(2, 1))
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpseRect top-left 4 output depth=1 err")
 
-   local glimpseSize = {5,4}
-   local sg = nn.SpatialGlimpse(glimpseSize)
-   local location = torch.Tensor(batchSize, 2):fill(-1) -- top left corner patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 3, inputSize[1], glimpseSize[1], glimpseSize[2])
-   local pad = torch.Tensor(batchSize, inputSize[1], inputSize[2]+glimpseSize[1], inputSize[3]+glimpseSize[2]):zero()
-   local y0 = math.floor((glimpseSize[1]-1)/2) + 1
-   local x0 = math.floor((glimpseSize[2]-1)/2) + 1
+   glimpseSize = {5,4}
+   sg = nn.SpatialGlimpse(glimpseSize)
+   location = torch.Tensor(batchSize, 2):fill(-1) -- top left corner patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 3, inputSize[1], glimpseSize[1], glimpseSize[2])
+   pad = torch.Tensor(batchSize, inputSize[1], inputSize[2]+glimpseSize[1], inputSize[3]+glimpseSize[2]):zero()
+   y0 = math.floor((glimpseSize[1]-1)/2) + 1
+   x0 = math.floor((glimpseSize[2]-1)/2) + 1
    pad:narrow(3, y0, inputSize[2]):narrow(4, x0, inputSize[3]):copy(input)
-   local output2 = pad:narrow(3,1,glimpseSize[1]):narrow(4,1,glimpseSize[2])
+   output2 = pad:narrow(3,1,glimpseSize[1]):narrow(4,1,glimpseSize[2])
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpseRect top-left 5 output depth=1 err")
 
-   local glimpseSize = {3,4}
-   local sg = nn.SpatialGlimpse(glimpseSize)
-   local location = torch.Tensor(batchSize, 2):fill(1) -- bottom-right corner patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 3, inputSize[1], glimpseSize[1], glimpseSize[2])
-   local pad = torch.Tensor(batchSize, inputSize[1], inputSize[2]+glimpseSize[1], inputSize[3]+glimpseSize[2]):zero()
-   local y0 = math.floor((glimpseSize[1]-1)/2) + 1
-   local x0 = math.floor((glimpseSize[2]-1)/2) + 1
+   glimpseSize = {3,4}
+   sg = nn.SpatialGlimpse(glimpseSize)
+   location = torch.Tensor(batchSize, 2):fill(1) -- bottom-right corner patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 3, inputSize[1], glimpseSize[1], glimpseSize[2])
+   pad = torch.Tensor(batchSize, inputSize[1], inputSize[2]+glimpseSize[1], inputSize[3]+glimpseSize[2]):zero()
+   y0 = math.floor((glimpseSize[1]-1)/2) + 1
+   x0 = math.floor((glimpseSize[2]-1)/2) + 1
    pad:narrow(3, y0, inputSize[2]):narrow(4, x0, inputSize[3]):copy(input)
    local dy = math.floor((glimpseSize[1])/2)
    local dx = math.floor((glimpseSize[2])/2)
-   local output2 = pad:narrow(3,inputSize[2]-dy+1,glimpseSize[1]):narrow(4,inputSize[3]-dx+1,glimpseSize[2])
+   output2 = pad:narrow(3,inputSize[2]-dy+1,glimpseSize[1]):narrow(4,inputSize[3]-dx+1,glimpseSize[2])
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpseRect bottom-right 4 output depth=1 err")
 
-   local glimpseSize = {4,5}
-   local sg = nn.SpatialGlimpse(glimpseSize)
-   local location = torch.Tensor(batchSize, 2):fill(1) -- bottom-right corner patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 3, inputSize[1], glimpseSize[1], glimpseSize[2])
-   local pad = torch.Tensor(batchSize, inputSize[1], inputSize[2]+glimpseSize[1], inputSize[3]+glimpseSize[2]):zero()
-   local y0 = math.floor((glimpseSize[1])/2)
-   local x0 = math.floor((glimpseSize[2])/2)
+   glimpseSize = {4,5}
+   sg = nn.SpatialGlimpse(glimpseSize)
+   location = torch.Tensor(batchSize, 2):fill(1) -- bottom-right corner patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 3, inputSize[1], glimpseSize[1], glimpseSize[2])
+   pad = torch.Tensor(batchSize, inputSize[1], inputSize[2]+glimpseSize[1], inputSize[3]+glimpseSize[2]):zero()
+   y0 = math.floor((glimpseSize[1])/2)
+   x0 = math.floor((glimpseSize[2])/2)
    pad:narrow(3, y0, inputSize[2]):narrow(4, x0, inputSize[3]):copy(input)
-   local dy = math.floor((glimpseSize[1])/2)
-   local dx = math.floor((glimpseSize[2])/2)
-   local output2 = pad:narrow(3,inputSize[2]-dy+1,glimpseSize[1]):narrow(4,inputSize[3]-dx+1,glimpseSize[2])
+   dy = math.floor((glimpseSize[1])/2)
+   dx = math.floor((glimpseSize[2])/2)
+   output2 = pad:narrow(3,inputSize[2]-dy+1,glimpseSize[1]):narrow(4,inputSize[3]-dx+1,glimpseSize[2])
    --print('bottom-right', output2, output_:select(2, 1))
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpseRect bottom-right 5 output depth=1 err")
 
    -- test gradients
-   local glimpseSize = {4,4} -- {height, width}
-   local sg = nn.SpatialGlimpse(glimpseSize, 1)
-   local location = torch.Tensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 1, inputSize[1], glimpseSize[1], glimpseSize[2])
-   local y0 = math.floor((input:size(3)-glimpseSize[1])/2) + 1
-   local x0 = math.floor((input:size(4)-glimpseSize[2])/2) + 1
-   local output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
+   glimpseSize = {4,4} -- {height, width}
+   sg = nn.SpatialGlimpse(glimpseSize, 1)
+   location = torch.Tensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 1, inputSize[1], glimpseSize[1], glimpseSize[2])
+   y0 = math.floor((input:size(3)-glimpseSize[1])/2) + 1
+   x0 = math.floor((input:size(4)-glimpseSize[2])/2) + 1
+   output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpseRect center 4 output depth=1 err")
    local gradInput = sg:backward({input,location}, output)
    local gradInput2 = input:clone():zero()
@@ -5755,113 +5759,113 @@ function rnntest.SpatialGlimpseRect()
    mytester:assertTensorEq(gradInput[1], gradInput2, 0.000001, "SpatialGlimpseRect backward 4 depth 1 error")
 
    -- test with spatial resampling
-   local sg = nn.SpatialGlimpse(glimpseSize, 2)
+   sg = nn.SpatialGlimpse(glimpseSize, 2)
    sg.module = nn.SpatialReSampling{owidth=glimpseSize[2],oheight=glimpseSize[1]}
-   local location = torch.Tensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 2, inputSize[1], glimpseSize[1], glimpseSize[2])
-   local y0 = math.floor((input:size(3)-glimpseSize[1])/2) + 1
-   local x0 = math.floor((input:size(4)-glimpseSize[2])/2) + 1
-   local output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
+   location = torch.Tensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 2, inputSize[1], glimpseSize[1], glimpseSize[2])
+   y0 = math.floor((input:size(3)-glimpseSize[1])/2) + 1
+   x0 = math.floor((input:size(4)-glimpseSize[2])/2) + 1
+   output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpseRect center 4 output depth=1 err")
    local gradOutput = output:clone()
    gradOutput:view(batchSize, 2, 2, glimpseSize[1], glimpseSize[2]):select(2,1):fill(0) -- ignore first scale of glimpse
-   local gradInput = sg:backward({input,location}, gradOutput)
+   gradInput = sg:backward({input,location}, gradOutput)
    local srs = nn.SpatialReSampling{oheight=glimpseSize[2]*2,owidth=glimpseSize[1]*2}
-   local gradInput2 = srs:updateGradInput(gradInput[1], output_:select(2,2))
+   gradInput2 = srs:updateGradInput(gradInput[1], output_:select(2,2))
    --print('SpatialReSampling', gradInput2, gradInput[1])
    mytester:assertTensorEq(gradInput[1], gradInput2, 0.000001, "SpatialGlimpseRect backward 4 depth 2 error")
 
-   local sg = nn.SpatialGlimpse(glimpseSize, 2)
+   sg = nn.SpatialGlimpse(glimpseSize, 2)
    sg.module = nn.SpatialReSampling{owidth=glimpseSize[2],oheight=glimpseSize[1]}
-   local location = torch.Tensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 2, inputSize[1], glimpseSize[1], glimpseSize[2])
-   local output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
+   location = torch.Tensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 2, inputSize[1], glimpseSize[1], glimpseSize[2])
+   output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpseRect center 4 output depth=1 err")
-   local gradOutput = output:clone()
-   local gradInput = sg:backward({input,location}, gradOutput)
-   local gradInput2 = input:clone():zero()
+   gradOutput = output:clone()
+   gradInput = sg:backward({input,location}, gradOutput)
+   gradInput2 = input:clone():zero()
    gradInput2:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2]):copy(output_:select(2,1))
    gradInput2:add(srs:updateGradInput(gradInput[1], output_:select(2,2)))
    --print('SpatialReSampling', gradInput2, gradInput[1])
    mytester:assertTensorEq(gradInput[1], gradInput2, 0.000001, "SpatialGlimpseRect backward 4 depth 2 full error")
 
-   local sg = nn.SpatialGlimpse(glimpseSize, 2)
+   sg = nn.SpatialGlimpse(glimpseSize, 2)
    sg.module = nn.SpatialReSampling{owidth=glimpseSize[2],oheight=glimpseSize[1]}
-   local output2 = sg:forward{input[1], location[1]}
-   local gradInput2 = sg:backward({input[1], location[1]}, gradOutput[1])
+   output2 = sg:forward{input[1], location[1]}
+   gradInput2 = sg:backward({input[1], location[1]}, gradOutput[1])
    mytester:assertTensorEq(gradInput[1][1], gradInput2[1], 0.000001, "SpatialGlimpseRect backward online img err")
    mytester:assertTensorEq(gradInput[2][1], gradInput2[2], 0.000001, "SpatialGlimpseRect backward online loc err")
 
    -- test with spatial avg pool
-   local sg = nn.SpatialGlimpse(glimpseSize, 2)
-   local location = torch.Tensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 2, inputSize[1], glimpseSize[1], glimpseSize[2])
-   local y0 = math.floor((input:size(3)-glimpseSize[1])/2) + 1
-   local x0 = math.floor((input:size(4)-glimpseSize[2])/2) + 1
-   local output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
+   sg = nn.SpatialGlimpse(glimpseSize, 2)
+   location = torch.Tensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 2, inputSize[1], glimpseSize[1], glimpseSize[2])
+   y0 = math.floor((input:size(3)-glimpseSize[1])/2) + 1
+   x0 = math.floor((input:size(4)-glimpseSize[2])/2) + 1
+   output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpseRect avgpool center 4 output depth=1 err")
-   local gradOutput = output:clone()
+   gradOutput = output:clone()
    gradOutput:view(batchSize, 2, 2, glimpseSize[1], glimpseSize[2]):select(2,1):fill(0) -- ignore first scale of glimpse
-   local gradInput = sg:backward({input,location}, gradOutput)
-   local srs = nn.SpatialAveragePooling(2,2,2,2)
-   local gradInput2 = srs:updateGradInput(gradInput[1], output_:select(2,2))
+   gradInput = sg:backward({input,location}, gradOutput)
+   srs = nn.SpatialAveragePooling(2,2,2,2)
+   gradInput2 = srs:updateGradInput(gradInput[1], output_:select(2,2))
    mytester:assertTensorEq(gradInput[1], gradInput2, 0.000001, "SpatialGlimpseRect avgpool backward 4 depth 2 error")
 
-   local sg = nn.SpatialGlimpse(glimpseSize, 2)
-   local location = torch.Tensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 2, inputSize[1], glimpseSize[1], glimpseSize[2])
-   local output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
+   sg = nn.SpatialGlimpse(glimpseSize, 2)
+   location = torch.Tensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 2, inputSize[1], glimpseSize[1], glimpseSize[2])
+   output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpseRect avgpool center 4 output depth=1 err")
-   local gradOutput = output:clone()
-   local gradInput = sg:backward({input,location}, gradOutput)
-   local gradInput2 = input:clone():zero()
+   gradOutput = output:clone()
+   gradInput = sg:backward({input,location}, gradOutput)
+   gradInput2 = input:clone():zero()
    gradInput2:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2]):copy(output_:select(2,1))
    gradInput2:add(srs:updateGradInput(gradInput[1], output_:select(2,2)))
    mytester:assertTensorEq(gradInput[1], gradInput2, 0.000001, "SpatialGlimpseRect avgpool backward 4 depth 2 full error")
 
-   local sg = nn.SpatialGlimpse(glimpseSize, 2)
-   local output2 = sg:forward{input[1], location[1]}
-   local gradInput2 = sg:backward({input[1], location[1]}, gradOutput[1])
+   sg = nn.SpatialGlimpse(glimpseSize, 2)
+   output2 = sg:forward{input[1], location[1]}
+   gradInput2 = sg:backward({input[1], location[1]}, gradOutput[1])
    mytester:assertTensorEq(gradInput[1][1], gradInput2[1], 0.000001, "SpatialGlimpseRect avgpool backward online img err")
    mytester:assertTensorEq(gradInput[2][1], gradInput2[2], 0.000001, "SpatialGlimpseRect avgpool backward online loc err")
 
    -- test avg pool with cuda
    if not pcall(function() require "cunn" end) then return end -- needs the cunn package
-   local input = input:cuda()
+   input = input:cuda()
 
-   local sg = nn.SpatialGlimpse(glimpseSize, 2):cuda()
-   local location = torch.CudaTensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 2, inputSize[1], glimpseSize[1], glimpseSize[2])
-   local output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
+   sg = nn.SpatialGlimpse(glimpseSize, 2):cuda()
+   location = torch.CudaTensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 2, inputSize[1], glimpseSize[1], glimpseSize[2])
+   output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpseRect avgpool center 4 output depth=1 err")
-   local gradOutput = output:clone()
+   gradOutput = output:clone()
    gradOutput:view(batchSize, 2, 2, glimpseSize[1], glimpseSize[2]):select(2,1):fill(0) -- ignore first scale of glimpse
-   local gradInput = sg:backward({input,location}, gradOutput)
-   local srs = nn.SpatialAveragePooling(2,2,2,2):cuda()
-   local gradInput2 = srs:updateGradInput(gradInput[1], output_:select(2,2))
+   gradInput = sg:backward({input,location}, gradOutput)
+   srs = nn.SpatialAveragePooling(2,2,2,2):cuda()
+   gradInput2 = srs:updateGradInput(gradInput[1], output_:select(2,2))
    mytester:assertTensorEq(gradInput[1], gradInput2, 0.000001, "SpatialGlimpseRect avgpool backward 4 depth 2 error")
 
-   local sg = nn.SpatialGlimpse(glimpseSize, 2):cuda()
-   local location = torch.CudaTensor(batchSize, 2):fill(0) -- center patch
-   local output = sg:forward{input,location}
-   local output_ = output:view(batchSize, 2, inputSize[1], glimpseSize[1], glimpseSize[2])
-   local output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
+   sg = nn.SpatialGlimpse(glimpseSize, 2):cuda()
+   location = torch.CudaTensor(batchSize, 2):fill(0) -- center patch
+   output = sg:forward{input,location}
+   output_ = output:view(batchSize, 2, inputSize[1], glimpseSize[1], glimpseSize[2])
+   output2 = input:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2])
    mytester:assertTensorEq(output2, output_:select(2, 1), 0.00001, "SpatialGlimpseRect avgpool center 4 output depth=1 err")
-   local gradOutput = output:clone()
-   local gradInput = sg:backward({input,location}, gradOutput)
-   local gradInput2 = input:clone():zero()
+   gradOutput = output:clone()
+   gradInput = sg:backward({input,location}, gradOutput)
+   gradInput2 = input:clone():zero()
    gradInput2:narrow(3,y0,glimpseSize[1]):narrow(4,x0,glimpseSize[2]):copy(output_:select(2,1))
    gradInput2:add(srs:updateGradInput(gradInput[1], output_:select(2,2)))
    mytester:assertTensorEq(gradInput[1], gradInput2, 0.000001, "SpatialGlimpseRect avgpool backward 4 depth 2 full error")
 
-   local sg = nn.SpatialGlimpse(glimpseSize, 2):cuda()
-   local output2 = sg:forward{input[1], location[1]}
-   local gradInput2 = sg:backward({input[1], location[1]}, gradOutput[1])
+   sg = nn.SpatialGlimpse(glimpseSize, 2):cuda()
+   output2 = sg:forward{input[1], location[1]}
+   gradInput2 = sg:backward({input[1], location[1]}, gradOutput[1])
    mytester:assertTensorEq(gradInput[1][1], gradInput2[1], 0.000001, "SpatialGlimpseRect avgpool backward online img err")
    mytester:assertTensorEq(gradInput[2][1], gradInput2[2], 0.000001, "SpatialGlimpseRect avgpool backward online loc err")
 
@@ -6482,6 +6486,7 @@ end
 
 
 function rnntest.get_rougeS()
+   require 'xlua' -- for string.split
    local cand_tbl = {
       'police kill the gunman',
       'the gunman kill police',

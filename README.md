@@ -1,5 +1,17 @@
 # Torch recurrent neural networks #
 
+> This is the version for [Ravi](https://github.com/dibyendumajumdar/ravi) and Lua 5.5, branch `ravi-distro`,
+> part of the [Suravi](https://github.com/dibyendumajumdar/Suravi) distribution. Changes from the original:
+> * The build is for the CPU only (the CUDA sources are not built), needs CMake 3.12 or later, and also
+>   works with the Microsoft compiler. It installs into an existing Torch7 install:
+>   `cmake -DCMAKE_INSTALL_PREFIX=<install> ..`. The packages `nn`, `torchx` and `moses` are needed.
+> * The C library `librnn` is required: `require 'rnn'` fails if it cannot be loaded.
+> * `nn.Module:sharedClone` does not use the LuaJIT `ffi` data pointer of a storage.
+> * `nn.VRClassReward` and `nn.BinaryClassReward` give the baseline criterion a target of the same
+>   shape as the baseline, which the `MSECriterion` of the updated `nn` requires.
+> * Run the tests with `lua -e "require 'rnn' rnn.test()"` (89 tests). Tests that need `nnx`, `nngraph`
+>   or `cunn` skip those parts. Of the examples, those that need the `dataload` package are not usable.
+
 This is a recurrent neural network (RNN) library that extends Torch's nn.
 You can use it to build RNNs, LSTMs, GRUs, BRNNs, BLSTMs, and so forth and so on.
 

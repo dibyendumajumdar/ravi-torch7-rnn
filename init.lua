@@ -22,8 +22,7 @@ end
 
 -- c lib:
 require "paths"
-pcall(function() paths.require 'librnn' end) -- Not sure why this works...
-pcall(function() paths.require 'librnn' end)
+require 'librnn'
 
 unpack = unpack or table.unpack
 

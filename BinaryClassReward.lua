@@ -66,7 +66,8 @@ function BinaryClassReward:updateGradInput(inputTable, target)
    self.gradInput[1]:resizeAs(input):zero()
    
    -- learn the baseline reward
-   self.gradInput[2] = self.criterion:backward(baseline, self.reward)
+   -- the criterion needs a target of the same shape as the baseline (batchSize x 1)
+   self.gradInput[2] = self.criterion:backward(baseline, self.reward:viewAs(baseline))
    
    return self.gradInput
 end

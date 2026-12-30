@@ -128,7 +128,7 @@ function Module:sharedClone(shareParams, shareGradParams, stepClone)
                      params[paramName] = param
                      obj[paramName] = nil
                      if torch.isTensor(param) and param.storage and param:storage() then
-                        pointers[torch.pointer(param:storage():data())] = true
+                        pointers[torch.pointer(param:storage())] = true
                      end
                   end
                end
@@ -141,7 +141,7 @@ function Module:sharedClone(shareParams, shareGradParams, stepClone)
                      params[paramName] = gradParam
                      obj[paramName] = nil
                      if torch.isTensor(gradParam) and gradParam.storage and gradParam:storage() then
-                        pointers[torch.pointer(gradParam:storage():data())] = true
+                        pointers[torch.pointer(gradParam:storage())] = true
                      end
                   end
                end
@@ -150,7 +150,7 @@ function Module:sharedClone(shareParams, shareGradParams, stepClone)
             -- find all obj.attribute tensors that share storage with the shared params
             for paramName, param in pairs(obj) do
                if torch.isTensor(param) and param:storage() then
-                  if pointers[torch.pointer(param:storage():data())] then
+                  if pointers[torch.pointer(param:storage())] then
                      params[paramName] = param
                      obj[paramName] = nil
                   end
@@ -402,7 +402,7 @@ function Module:gradParamClip(cutoffNorm, moduleLocal)
    local norm = 0
    if moduleLocal and self.modules then
       for i,module in ipairs(self.modules) do
-         norm = norm + math.pow(module:gradParamClip(cutoffNorm, moduleLocal), 2)
+         norm = norm + module:gradParamClip(cutoffNorm, moduleLocal)^2
       end
       norm = math.sqrt(norm)
    else
@@ -413,10 +413,10 @@ function Module:gradParamClip(cutoffNorm, moduleLocal)
       for k,gradParam in pairs(gradParams) do -- pairs for sparse params
          if torch.type(gradParam) == 'torch.CudaTensor' then
             cutorch.withDevice(gradParam:getDevice(), function() -- support multi-device models
-               norm = norm + math.pow(gradParam:norm(),2)
+               norm = norm + gradParam:norm()^2
             end)
          else
-            norm = norm + math.pow(gradParam:norm(),2)
+            norm = norm + gradParam:norm()^2
          end
       end
       norm = math.sqrt(norm)
